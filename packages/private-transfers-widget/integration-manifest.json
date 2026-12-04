@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "2.0.0",
+  "hostContractVersion": "1.0.0",
+  "widgetId": "goodwidget.private-transfers",
+  "packageName": "@goodwidget/private-transfers-widget",
+  "entries": {
+    "react": {
+      "export": "PrivateTransfersWidget"
+    },
+    "webComponent": {
+      "registerPath": "./register",
+      "tagName": "gw-private-transfers"
+    }
+  }
+}
