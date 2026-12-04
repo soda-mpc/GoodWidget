@@ -93,6 +93,7 @@ export function createMiniAppElement(
     static themeManifest: ThemeManifest = manifest
 
     #root: ReactDOM.Root | null = null
+    #unmountScheduled = false
     #mountPoint: HTMLElement | null = null
     #shadow: ShadowRoot | null = null
     #provider: EIP1193Provider | null = null
@@ -192,7 +193,9 @@ export function createMiniAppElement(
         this.#render()
       })
 
-      this.#root = ReactDOM.createRoot(this.#mountPoint)
+      // A reconnect before the deferred unmount ran (the host moved the element) keeps the existing root.
+      this.#unmountScheduled = false
+      this.#root ??= ReactDOM.createRoot(this.#mountPoint)
       this.#render()
     }
 
@@ -201,8 +204,20 @@ export function createMiniAppElement(
       this.#disconnectObserver = null
       this.#disconnectStyleSync?.()
       this.#disconnectStyleSync = null
-      this.#root?.unmount()
-      this.#root = null
+      // Hosts built on React remove this element during their own commit; unmounting a root synchronously
+      // there makes React warn ("Attempted to synchronously unmount a root while React was already rendering").
+      // Defer the unmount until the host's render has finished.
+      if (!this.#root || this.#unmountScheduled) return
+      this.#unmountScheduled = true
+      queueMicrotask(() => {
+        if (!this.#unmountScheduled) return
+        this.#unmountScheduled = false
+        // Drop the reference first: unmount() flushes pending React work, which can run host effect cleanups
+        // that set properties on this element and would otherwise render into the unmounting root.
+        const root = this.#root
+        this.#root = null
+        root?.unmount()
+      })
     }
 
     attributeChangedCallback(name: string, _old: string | null, value: string | null) {
