@@ -71,16 +71,9 @@ function ChoiceRow({
 }
 
 function BalancesCard({ state }: { state: PrivateTransfersState }) {
-  const { settings, token, tokenIndex, balances, onboarded, loadingBalances, balancesError, busy, canMint } = state
+  const { settings, token, balances, onboarded, loadingBalances, balancesError, busy, canMint } = state
   return (
     <Card padding="$4" gap="$3">
-      <ChoiceRow
-        label="Token"
-        options={settings.tokens.map((pair, index) => ({ key: String(index), text: pair.underlyingSymbol }))}
-        selected={String(tokenIndex)}
-        disabled={busy}
-        onSelect={(key) => state.selectToken(Number(key))}
-      />
       <YStack gap="$1">
         <Text variant="caption">Private balance</Text>
         <Heading level={3}>
@@ -194,7 +187,7 @@ function StatusArea({ state }: { state: PrivateTransfersState }) {
 }
 
 export function PrivateTransfersView({ state }: { state: PrivateTransfersState }) {
-  const { networks, settings, address, isConnected, onRightChain, onboarded, busy } = state
+  const { networks, assets, selectedAssetKey, settings, address, isConnected, onRightChain, onboarded, busy } = state
 
   return (
     <YStack gap="$3" width="100%">
@@ -205,11 +198,15 @@ export function PrivateTransfersView({ state }: { state: PrivateTransfersState }
         </Badge>
       </XStack>
       <ChoiceRow
-        label="Network"
-        options={networks.map((network) => ({ key: String(network.chainId), text: network.chainName }))}
-        selected={String(settings.chainId)}
+        label="Token"
+        options={assets.map((asset) => ({
+          key: asset.key,
+          // The network is part of the label only when there is more than one.
+          text: networks.length > 1 ? `${asset.token.underlyingSymbol} · ${asset.chainName}` : asset.token.underlyingSymbol,
+        }))}
+        selected={selectedAssetKey}
         disabled={busy}
-        onSelect={(key) => state.selectNetwork(Number(key))}
+        onSelect={state.selectAsset}
       />
       {address && <Text variant="caption">Account {shortAddress(address)}</Text>}
 

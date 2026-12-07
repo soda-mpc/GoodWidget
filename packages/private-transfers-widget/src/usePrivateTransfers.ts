@@ -37,8 +37,9 @@ const errorMessage = (error: unknown, settings: BubbleSettings): string => {
 }
 
 /**
- * State of the widget for one or more Bubble networks. The selected network follows the wallet's chain when the wallet
- * is on one of them; otherwise it is the first, or the one the user picked.
+ * State of the widget for one or more Bubble networks. The user picks a token; its network becomes the wallet's chain.
+ * The selected network follows the wallet's chain when the wallet is on one of them; otherwise it is the network of the
+ * picked token, or the first.
  */
 export function usePrivateTransfers(networks: BubbleSettings[]) {
   const { address, chainId, isConnected, provider, connect, switchChain } = useWallet()
@@ -187,38 +188,46 @@ export function usePrivateTransfers(networks: BubbleSettings[]) {
     [run, token],
   )
 
-  const selectNetwork = useCallback(
-    (nextChainId: number) => {
-      if (busy || !networks.some((network) => network.chainId === nextChainId)) return
-      setPickedChainId(nextChainId)
+  /** Every token on every network, so the user picks a token and the network follows, as in the wallet. */
+  const assets = useMemo(
+    () =>
+      networks.flatMap((network) =>
+        network.tokens.map((pair, index) => ({
+          key: `${network.chainId}:${index}`,
+          chainId: network.chainId,
+          chainName: network.chainName,
+          tokenIndex: index,
+          token: pair,
+        })),
+      ),
+    [networks],
+  )
+  const selectedAssetKey = `${settings.chainId}:${tokenIndex}`
+
+  const selectAsset = useCallback(
+    (key: string) => {
+      const asset = assets.find((candidate) => candidate.key === key)
+      if (busy || !asset) return
+      setPickedChainId(asset.chainId)
+      setTokenIndexByChain((current) => ({ ...current, [asset.chainId]: asset.tokenIndex }))
       setOutcome(null)
       setError(null)
-      // A connected wallet on another chain moves with the pick, so the widget and the wallet agree.
-      if (isConnected && chainId !== nextChainId) {
-        const next = networks.find((network) => network.chainId === nextChainId) as BubbleSettings
-        switchChain(nextChainId).catch((reason: unknown) => setError(errorMessage(reason, next)))
+      // The token's network decides the chain: a connected wallet on another chain moves with the pick.
+      if (isConnected && chainId !== asset.chainId) {
+        const next = networks.find((network) => network.chainId === asset.chainId) as BubbleSettings
+        switchChain(asset.chainId).catch((reason: unknown) => setError(errorMessage(reason, next)))
       }
     },
-    [busy, networks, isConnected, chainId, switchChain],
-  )
-
-  const selectToken = useCallback(
-    (index: number) => {
-      if (busy || index < 0 || index >= settings.tokens.length) return
-      setTokenIndexByChain((current) => ({ ...current, [settings.chainId]: index }))
-      setOutcome(null)
-      setError(null)
-    },
-    [busy, settings],
+    [assets, busy, networks, isConnected, chainId, switchChain],
   )
 
   return {
     networks,
     settings,
-    selectNetwork,
     token,
-    tokenIndex,
-    selectToken,
+    assets,
+    selectedAssetKey,
+    selectAsset,
     canMint,
     address,
     isConnected,
