@@ -1,9 +1,16 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// The Bubble proxy sends no CORS headers, so the browser calls /bubble on this origin and Vite forwards it.
+// The Bubble proxies send no CORS headers, so the browser calls them on this origin and Vite forwards them:
+// /bubble to the testnet proxy (Arbitrum Sepolia), /bubble-celo to the mainnet proxy that serves Celo.
 const BUBBLE_PROXY_TARGET = process.env.BUBBLE_PROXY_TARGET ?? 'https://proxy.testnet.bubble.sodalabs.xyz'
+const BUBBLE_CELO_PROXY_TARGET = process.env.BUBBLE_CELO_PROXY_TARGET ?? 'https://proxy.bubble.sodalabs.xyz'
 const bubbleProxy = {
+  '/bubble-celo': {
+    target: BUBBLE_CELO_PROXY_TARGET,
+    changeOrigin: true,
+    rewrite: (path: string) => path.replace(/^\/bubble-celo/, ''),
+  },
   '/bubble': {
     target: BUBBLE_PROXY_TARGET,
     changeOrigin: true,

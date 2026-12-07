@@ -49,7 +49,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 export type StepReporter = (step: string) => void
 
 export interface TokenBalances {
-  /** Native gas balance (ETH), in wei. */
+  /** Native gas balance (`settings.nativeSymbol`), in its smallest unit (18 decimals). */
   native: bigint
   /** Public ERC-20 balance, in underlying units. */
   publicBalance: bigint
@@ -84,7 +84,7 @@ export class SodaClient {
     const chain = defineChain({
       id: settings.chainId,
       name: settings.chainName,
-      nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+      nativeCurrency: { name: settings.nativeSymbol, symbol: settings.nativeSymbol, decimals: 18 },
       rpcUrls: { default: { http: [settings.readRpcUrl] } },
       blockExplorers: { default: { name: 'Explorer', url: settings.explorerUrl } },
     })
@@ -193,7 +193,7 @@ export class SodaClient {
 
   /** Testnet only: mints the mock underlying token to the account. */
   async mintTestTokens(token: ConfidentialTokenPair, amount: bigint, onStep?: StepReporter): Promise<Hash> {
-    if (!token.mintable) throw new Error(`${token.underlyingSymbol} cannot be minted.`)
+    if (!this.settings.testnet || !token.mintable) throw new Error(`${token.underlyingSymbol} cannot be minted.`)
     onStep?.('Confirm the mint in your wallet')
     const hash = await this.#send(
       token.underlying,

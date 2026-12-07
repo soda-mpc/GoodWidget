@@ -28,17 +28,27 @@ export const formatAmount = (value: bigint | null | undefined, decimals: number,
   return trimmed ? `${whole}.${trimmed}` : whole
 }
 
-const errorMessage = (error: unknown): string => {
+const errorMessage = (error: unknown, settings: BubbleSettings): string => {
   const message = error instanceof Error ? error.message : String(error)
   if (/user rejected|denied|rejected the request|did not approve/i.test(message)) return 'You rejected the request in your wallet.'
-  if (/insufficient funds/i.test(message)) return 'Not enough ETH on Arbitrum Sepolia to pay for gas.'
+  if (/insufficient funds/i.test(message)) return `Not enough ${settings.nativeSymbol} on ${settings.chainName} to pay for gas.`
   // viem errors carry a long multi-line explanation; the first line is the useful part.
   return message.split('\n')[0] ?? message
 }
 
-export function usePrivateTransfers(settings: BubbleSettings) {
+/**
+ * State of the widget for one or more Bubble networks. The selected network follows the wallet's chain when the wallet
+ * is on one of them; otherwise it is the first, or the one the user picked.
+ */
+export function usePrivateTransfers(networks: BubbleSettings[]) {
   const { address, chainId, isConnected, provider, connect, switchChain } = useWallet()
-  const token: ConfidentialTokenPair = settings.tokens[0]
+  const [pickedChainId, setPickedChainId] = useState<number | null>(null)
+  const walletNetwork = networks.find((network) => network.chainId === chainId)
+  const settings: BubbleSettings =
+    walletNetwork ?? networks.find((network) => network.chainId === pickedChainId) ?? networks[0]
+  const [tokenIndexByChain, setTokenIndexByChain] = useState<Record<number, number>>({})
+  const tokenIndex = Math.min(tokenIndexByChain[settings.chainId] ?? 0, settings.tokens.length - 1)
+  const token: ConfidentialTokenPair = settings.tokens[tokenIndex]
   const onRightChain = chainId === settings.chainId
 
   const client = useMemo(() => {
@@ -71,11 +81,11 @@ export function usePrivateTransfers(settings: BubbleSettings) {
       const next = await client.readBalances(token)
       if (id === refreshId.current) setBalances(next)
     } catch (reason) {
-      if (id === refreshId.current) setBalancesError(errorMessage(reason))
+      if (id === refreshId.current) setBalancesError(errorMessage(reason, settings))
     } finally {
       if (id === refreshId.current) setLoadingBalances(false)
     }
-  }, [client, token])
+  }, [client, token, settings])
 
   useEffect(() => {
     setOnboarded(client?.isOnboarded() ?? false)
@@ -95,13 +105,13 @@ export function usePrivateTransfers(settings: BubbleSettings) {
         setOutcome(await task(client))
         void refresh()
       } catch (reason) {
-        setError(errorMessage(reason))
+        setError(errorMessage(reason, settings))
       } finally {
         setStep(null)
         setBusy(false)
       }
     },
-    [client, busy, refresh],
+    [client, busy, refresh, settings],
   )
 
   const onboard = useCallback(
@@ -114,9 +124,12 @@ export function usePrivateTransfers(settings: BubbleSettings) {
     [run],
   )
 
+  const canMint = settings.testnet && Boolean(token.mintable)
+
   const mint = useCallback(
     () =>
       run(async (soda) => {
+        if (!canMint) throw new Error(`${token.underlyingSymbol} is a real token and cannot be minted.`)
         const hash = await soda.mintTestTokens(token, parseUnits(TEST_MINT_AMOUNT, token.underlyingDecimals), setStep)
         return {
           kind: 'success',
@@ -124,7 +137,7 @@ export function usePrivateTransfers(settings: BubbleSettings) {
           txUrl: soda.explorerTxUrl(hash),
         }
       }),
-    [run, token],
+    [run, token, canMint],
   )
 
   const submit = useCallback(
@@ -174,9 +187,39 @@ export function usePrivateTransfers(settings: BubbleSettings) {
     [run, token],
   )
 
+  const selectNetwork = useCallback(
+    (nextChainId: number) => {
+      if (busy || !networks.some((network) => network.chainId === nextChainId)) return
+      setPickedChainId(nextChainId)
+      setOutcome(null)
+      setError(null)
+      // A connected wallet on another chain moves with the pick, so the widget and the wallet agree.
+      if (isConnected && chainId !== nextChainId) {
+        const next = networks.find((network) => network.chainId === nextChainId) as BubbleSettings
+        switchChain(nextChainId).catch((reason: unknown) => setError(errorMessage(reason, next)))
+      }
+    },
+    [busy, networks, isConnected, chainId, switchChain],
+  )
+
+  const selectToken = useCallback(
+    (index: number) => {
+      if (busy || index < 0 || index >= settings.tokens.length) return
+      setTokenIndexByChain((current) => ({ ...current, [settings.chainId]: index }))
+      setOutcome(null)
+      setError(null)
+    },
+    [busy, settings],
+  )
+
   return {
+    networks,
     settings,
+    selectNetwork,
     token,
+    tokenIndex,
+    selectToken,
+    canMint,
     address,
     isConnected,
     onRightChain,

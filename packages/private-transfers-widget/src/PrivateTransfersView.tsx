@@ -37,10 +37,50 @@ function BalanceRow({ label, value, symbol }: { label: string; value: string; sy
   )
 }
 
+/** A row of small buttons where the selected one is filled; hidden when there is only one option. */
+function ChoiceRow({
+  label,
+  options,
+  selected,
+  disabled,
+  onSelect,
+}: {
+  label: string
+  options: { key: string; text: string }[]
+  selected: string
+  disabled: boolean
+  onSelect: (key: string) => void
+}) {
+  if (options.length < 2) return null
+  return (
+    <XStack gap="$2" alignItems="center" flexWrap="wrap" aria-label={label}>
+      {options.map((option) => (
+        <Button
+          key={option.key}
+          size="sm"
+          variant={option.key === selected ? undefined : 'outline'}
+          disabled={disabled}
+          aria-pressed={option.key === selected}
+          onPress={() => onSelect(option.key)}
+        >
+          <ButtonText>{option.text}</ButtonText>
+        </Button>
+      ))}
+    </XStack>
+  )
+}
+
 function BalancesCard({ state }: { state: PrivateTransfersState }) {
-  const { token, balances, onboarded, loadingBalances, balancesError, busy } = state
+  const { settings, token, tokenIndex, balances, onboarded, loadingBalances, balancesError, busy, canMint } = state
   return (
     <Card padding="$4" gap="$3">
+      <ChoiceRow
+        label="Token"
+        options={settings.tokens.map((pair, index) => ({ key: String(index), text: pair.underlyingSymbol }))}
+        selected={String(tokenIndex)}
+        disabled={busy}
+        onSelect={(key) => state.selectToken(Number(key))}
+      />
       <YStack gap="$1">
         <Text variant="caption">Private balance</Text>
         <Heading level={3}>
@@ -55,13 +95,13 @@ function BalancesCard({ state }: { state: PrivateTransfersState }) {
         value={formatAmount(balances?.publicBalance, token.underlyingDecimals)}
         symbol={token.underlyingSymbol}
       />
-      <BalanceRow label="Gas" value={formatAmount(balances?.native, 18, 5)} symbol="ETH" />
+      <BalanceRow label="Gas" value={formatAmount(balances?.native, 18, 5)} symbol={settings.nativeSymbol} />
       {balancesError && <Alert type="error" message={balancesError} />}
       <XStack gap="$2" flexWrap="wrap">
         <Button variant="outline" size="sm" disabled={loadingBalances || busy} onPress={() => void state.refresh()}>
           <ButtonText>{loadingBalances ? 'Refreshing…' : 'Refresh'}</ButtonText>
         </Button>
-        {token.mintable && (
+        {canMint && (
           <Button variant="outline" size="sm" disabled={busy} onPress={() => void state.mint()}>
             <ButtonText>Mint 100 test {token.underlyingSymbol}</ButtonText>
           </Button>
@@ -126,7 +166,7 @@ function ActionForm({ state }: { state: PrivateTransfersState }) {
 }
 
 function StatusArea({ state }: { state: PrivateTransfersState }) {
-  const { busy, step, outcome, error } = state
+  const { busy, step, outcome, error, settings } = state
   if (busy) {
     return (
       <Card padding="$3">
@@ -144,7 +184,7 @@ function StatusArea({ state }: { state: PrivateTransfersState }) {
         <Alert type={outcome.kind === 'success' ? 'success' : 'warning'} message={outcome.message} />
         {outcome.txUrl && (
           <Anchor href={outcome.txUrl}>
-            <Text>View transaction on Arbiscan</Text>
+            <Text>View transaction on {settings.explorerName}</Text>
           </Anchor>
         )}
       </YStack>
@@ -154,7 +194,7 @@ function StatusArea({ state }: { state: PrivateTransfersState }) {
 }
 
 export function PrivateTransfersView({ state }: { state: PrivateTransfersState }) {
-  const { settings, address, isConnected, onRightChain, onboarded, busy } = state
+  const { networks, settings, address, isConnected, onRightChain, onboarded, busy } = state
 
   return (
     <YStack gap="$3" width="100%">
@@ -164,6 +204,13 @@ export function PrivateTransfersView({ state }: { state: PrivateTransfersState }
           <BadgeText>{settings.chainName}</BadgeText>
         </Badge>
       </XStack>
+      <ChoiceRow
+        label="Network"
+        options={networks.map((network) => ({ key: String(network.chainId), text: network.chainName }))}
+        selected={String(settings.chainId)}
+        disabled={busy}
+        onSelect={(key) => state.selectNetwork(Number(key))}
+      />
       {address && <Text variant="caption">Account {shortAddress(address)}</Text>}
 
       {!isConnected ? (
@@ -175,7 +222,7 @@ export function PrivateTransfersView({ state }: { state: PrivateTransfersState }
         </Card>
       ) : !onRightChain ? (
         <Card padding="$4" gap="$3">
-          <Text>Private transfers run on {settings.chainName} for now.</Text>
+          <Text>Your wallet is on another network. These private balances live on {settings.chainName}.</Text>
           <Button fullWidth onPress={() => void state.switchToChain()}>
             <ButtonText>Switch to {settings.chainName}</ButtonText>
           </Button>

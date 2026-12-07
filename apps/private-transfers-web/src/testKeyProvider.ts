@@ -1,6 +1,6 @@
 import { createWalletClient, http, isHex, toHex, type Hex } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
-import { arbitrumSepolia } from 'viem/chains'
+import { arbitrumSepolia, celo } from 'viem/chains'
 import type { EIP1193Provider } from '@goodwidget/core'
 
 /**
@@ -32,14 +32,27 @@ type Listener = (...args: unknown[]) => void
 const asBigInt = (value: unknown): bigint | undefined =>
   typeof value === 'string' || typeof value === 'number' || typeof value === 'bigint' ? BigInt(value) : undefined
 
+const CHAINS = { [arbitrumSepolia.id]: arbitrumSepolia, [celo.id]: celo } as const
+type TestChainId = keyof typeof CHAINS
+
 /**
- * An EIP-1193 provider that signs with a test private key and sends through an RPC URL, without prompts. Local testing
- * only: it signs whatever the widget asks for. Each signing request is logged to the console.
+ * An EIP-1193 provider that signs with a test private key and sends through an RPC URL per chain, without prompts. It
+ * knows Arbitrum Sepolia and Celo and starts on Arbitrum Sepolia. Local testing only: it signs whatever the widget
+ * asks for. Each signing request is logged to the console.
  */
-export const createTestKeyProvider = ({ privateKey, rpcUrl }: { privateKey: Hex; rpcUrl: string }) => {
+export const createTestKeyProvider = ({
+  privateKey,
+  rpcUrls,
+}: {
+  privateKey: Hex
+  rpcUrls: Record<TestChainId, string>
+}) => {
   const account = privateKeyToAccount(privateKey)
-  const wallet = createWalletClient({ account, chain: arbitrumSepolia, transport: http(rpcUrl) })
+  const walletFor = (id: TestChainId) => createWalletClient({ account, chain: CHAINS[id], transport: http(rpcUrls[id]) })
+  let chainId: TestChainId = arbitrumSepolia.id
+  let wallet = walletFor(chainId)
   const listeners = new Map<string, Set<Listener>>()
+  const emit = (event: string, ...args: unknown[]) => listeners.get(event)?.forEach((listener) => listener(...args))
 
   const request = async ({ method, params }: { method: string; params?: unknown[] | object }): Promise<unknown> => {
     const args = Array.isArray(params) ? params : []
@@ -53,11 +66,17 @@ export const createTestKeyProvider = ({ privateKey, rpcUrl }: { privateKey: Hex;
       case 'eth_requestAccounts':
         return [account.address]
       case 'eth_chainId':
-        return toHex(arbitrumSepolia.id)
+        return toHex(chainId)
       case 'wallet_switchEthereumChain': {
-        const requested = (args[0] as { chainId?: string } | undefined)?.chainId
-        if (requested && Number(requested) !== arbitrumSepolia.id) {
-          throw new ProviderRpcError(4902, `The test wallet only knows Arbitrum Sepolia (${arbitrumSepolia.id})`)
+        const requested = Number((args[0] as { chainId?: string } | undefined)?.chainId)
+        if (!(requested in CHAINS)) {
+          throw new ProviderRpcError(4902, `The test wallet knows Arbitrum Sepolia and Celo only, not ${requested}`)
+        }
+        if (requested !== chainId) {
+          chainId = requested as TestChainId
+          wallet = walletFor(chainId)
+          console.info('[test wallet] switched to', CHAINS[chainId].name)
+          emit('chainChanged', toHex(chainId))
         }
         return null
       }

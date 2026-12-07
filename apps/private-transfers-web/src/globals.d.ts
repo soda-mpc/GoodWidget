@@ -7,6 +7,8 @@ interface ImportMetaEnv {
   readonly VITE_TEST_PRIVATE_KEY?: string
   /** Optional Arbitrum Sepolia RPC; the public endpoint is used when empty. */
   readonly VITE_ARBITRUM_SEPOLIA_RPC_URL?: string
+  /** Optional Celo mainnet RPC; forno.celo.org is used when empty. */
+  readonly VITE_CELO_RPC_URL?: string
 }
 
 interface ImportMeta {

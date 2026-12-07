@@ -4,7 +4,7 @@ import type { EIP1193Provider, GoodWidgetConfig, GoodWidgetThemeOverrides } from
 import { WidgetVersion, YStack } from '@goodwidget/ui'
 import { version } from '../package.json'
 import { PrivateTransfersView } from './PrivateTransfersView'
-import { resolveBubbleSettings, type BubbleSettings } from './soda'
+import { resolveBubbleNetworks, type BubbleNetworkInput, type BubbleSettings } from './soda'
 import { usePrivateTransfers } from './usePrivateTransfers'
 
 export interface PrivateTransfersWidgetProps {
@@ -12,12 +12,16 @@ export interface PrivateTransfersWidgetProps {
   config?: GoodWidgetConfig
   themeOverrides?: GoodWidgetThemeOverrides
   defaultTheme?: 'light' | 'dark'
-  /** Chain, Bubble proxy and token settings; defaults to Arbitrum Sepolia with cTUSDC. */
-  bubble?: Partial<BubbleSettings>
+  /**
+   * Bubble network settings: one network, or a list (the widget then offers a network switch). Each entry picks a
+   * built-in preset by `chainId` (Arbitrum Sepolia when omitted, or Celo `42220`) and overrides what differs, such as
+   * `proxyUrl` and `readRpcUrl`.
+   */
+  bubble?: BubbleNetworkInput | BubbleNetworkInput[]
 }
 
-function PrivateTransfersInner({ settings }: { settings: BubbleSettings }) {
-  const state = usePrivateTransfers(settings)
+function PrivateTransfersInner({ networks }: { networks: BubbleSettings[] }) {
+  const state = usePrivateTransfers(networks)
   return <PrivateTransfersView state={state} />
 }
 
@@ -31,12 +35,12 @@ export function PrivateTransfersWidget({
 }: PrivateTransfersWidgetProps) {
   // Hosts pass `bubble` inline; key it by value so the client is not rebuilt on every render.
   const bubbleKey = JSON.stringify(bubble ?? {})
-  const settings = useMemo(() => resolveBubbleSettings(bubble), [bubbleKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const networks = useMemo(() => resolveBubbleNetworks(bubble), [bubbleKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <GoodWidgetProvider provider={provider} config={config} themeOverrides={themeOverrides} defaultTheme={defaultTheme}>
       <YStack padding="$4" width="100%">
-        <PrivateTransfersInner settings={settings} />
+        <PrivateTransfersInner networks={networks} />
         <WidgetVersion name="Private Transfers" version={version} />
       </YStack>
     </GoodWidgetProvider>
