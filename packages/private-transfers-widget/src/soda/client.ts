@@ -310,7 +310,7 @@ export class SodaClient {
     )
     if (!requested) return { hash, status: 'timeout', paidAmount: null }
 
-    onStep?.('Waiting for Bubble to settle the unshield (up to 3 minutes)')
+    onStep?.(`Bubble is releasing your ${token.underlyingSymbol}. This usually takes a few seconds.`)
     return { hash, ...(await this.#waitForUnwrap(token, requested.args.unwrapRequestId, receipt.blockNumber)) }
   }
 
@@ -321,27 +321,32 @@ export class SodaClient {
   ): Promise<Omit<UnshieldResult, 'hash'>> {
     const deadline = Date.now() + UNWRAP_SETTLEMENT_TIMEOUT_MS
     while (Date.now() < deadline) {
-      const [finalized, parked] = await Promise.all([
-        this.publicClient.getContractEvents({
-          address: token.confidential,
-          abi: CONFIDENTIAL_TOKEN_ABI,
-          eventName: 'UnwrapFinalized',
-          args: { unwrapRequestId },
-          fromBlock,
-        }),
-        this.publicClient.getContractEvents({
-          address: token.confidential,
-          abi: CONFIDENTIAL_TOKEN_ABI,
-          eventName: 'UnwrapParked',
-          args: { unwrapRequestId },
-          fromBlock,
-        }),
-      ])
-      if (finalized[0]) {
-        const paid = finalized[0].args.cleartextAmount ?? 0n
-        return { status: paid > 0n ? 'success' : 'failed', paidAmount: paid }
+      try {
+        const [finalized, parked] = await Promise.all([
+          this.publicClient.getContractEvents({
+            address: token.confidential,
+            abi: CONFIDENTIAL_TOKEN_ABI,
+            eventName: 'UnwrapFinalized',
+            args: { unwrapRequestId },
+            fromBlock,
+          }),
+          this.publicClient.getContractEvents({
+            address: token.confidential,
+            abi: CONFIDENTIAL_TOKEN_ABI,
+            eventName: 'UnwrapParked',
+            args: { unwrapRequestId },
+            fromBlock,
+          }),
+        ])
+        if (finalized[0]) {
+          const paid = finalized[0].args.cleartextAmount ?? 0n
+          return { status: paid > 0n ? 'success' : 'failed', paidAmount: paid }
+        }
+        if (parked[0]) return { status: 'parked', paidAmount: parked[0].args.amount ?? null }
+      } catch {
+        // The unwrap is already on chain, so a failed poll is not a failed unshield. Load-balanced RPCs (forno) can
+        // answer from a node still behind the receipt's block ("block is out of range"); the next poll catches up.
       }
-      if (parked[0]) return { status: 'parked', paidAmount: parked[0].args.amount ?? null }
       await sleep(UNWRAP_POLL_INTERVAL_MS)
     }
     return { status: 'timeout', paidAmount: null }

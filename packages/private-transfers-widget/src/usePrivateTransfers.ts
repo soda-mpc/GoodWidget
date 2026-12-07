@@ -180,7 +180,7 @@ export function usePrivateTransfers(networks: BubbleSettings[]) {
           default:
             return {
               kind: 'warning',
-              message: 'The unshield request is confirmed, but Bubble has not settled it yet. Refresh in a few minutes.',
+              message: `Your unshield is on chain, but Bubble has not released the ${token.underlyingSymbol} yet. Refresh in a few minutes.`,
               txUrl,
             }
         }

@@ -113,7 +113,7 @@ function ActionForm({ state }: { state: PrivateTransfersState }) {
   const help: Record<PrivateAction, string> = {
     shield: `Move public ${token.underlyingSymbol} into your private balance. The shielded amount is visible on chain.`,
     send: `Send ${token.confidentialSymbol} to any address. The amount is encrypted; sender and recipient are visible.`,
-    unshield: `Move private ${token.confidentialSymbol} back to public ${token.underlyingSymbol}. Bubble settles it within a few minutes.`,
+    unshield: `Move private ${token.confidentialSymbol} back to public ${token.underlyingSymbol}. Bubble releases it once the amount is checked, usually within seconds.`,
   }
   const submitLabel: Record<PrivateAction, string> = {
     shield: 'Shield',
