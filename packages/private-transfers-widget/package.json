@@ -35,6 +35,11 @@
       "import": "./dist/register.js",
       "require": "./dist/register.cjs"
     },
+    "./soda": {
+      "types": "./dist/soda.d.ts",
+      "import": "./dist/soda.js",
+      "require": "./dist/soda.cjs"
+    },
     "./integration-manifest": "./integration-manifest.json"
   },
   "scripts": {
